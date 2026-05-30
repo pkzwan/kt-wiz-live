@@ -1,0 +1,509 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>KT Wiz — 실시간 분석 대시보드</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@300;400;500;700;900&family=Orbitron:wght@700;900&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --red: #D40026; --red-dark: #9A0019; --red-glow: rgba(212,0,38,0.45);
+      --black: #0D0D0D; --surface: #141414; --surface2: #1C1C1C; --surface3: #242424;
+      --border: rgba(212,0,38,0.18); --text: #F0F0F0; --muted: #888; --gold: #FFD700;
+      --win: #2ECC71; --lose: #E74C3C; --tie: #888;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: 'Noto Sans KR', sans-serif; background: var(--black); color: var(--text); min-height: 100vh; overflow-x: hidden; }
+    a { color: inherit; }
+    #bg-canvas { position: fixed; inset: 0; z-index: 0; pointer-events: none; opacity: 0.35; }
+
+    header { position: sticky; top: 0; z-index: 100; background: rgba(13,13,13,0.85); backdrop-filter: blur(18px); border-bottom: 1px solid var(--border); padding: 0 24px; display: flex; align-items: center; justify-content: space-between; height: 64px; gap:12px; }
+    .logo { display: flex; align-items: center; gap: 12px; }
+    .logo-icon { width: 42px; height: 42px; background: var(--red); border-radius: 10px; display: flex; align-items: center; justify-content: center; font-family: 'Orbitron'; font-weight: 900; font-size: 14px; color: #fff; box-shadow: 0 0 18px var(--red-glow); }
+    .logo-text { font-family: 'Orbitron'; font-weight: 900; font-size: 20px; letter-spacing: 2px; background: linear-gradient(90deg, #fff 0%, var(--red) 100%); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+    .logo-sub { font-size: 10px; color: var(--muted); letter-spacing: 3px; text-transform: uppercase; }
+    nav { display: flex; gap: 4px; flex-wrap: wrap; }
+    nav a { padding: 6px 14px; border-radius: 6px; font-size: 13px; font-weight: 500; color: var(--muted); text-decoration: none; transition: all 0.2s; cursor: pointer; }
+    nav a:hover, nav a.active { color: #fff; background: rgba(212,0,38,0.15); }
+    .header-right { display:flex; align-items:center; gap:10px; }
+    .live-badge { display: flex; align-items: center; gap: 7px; background: rgba(212,0,38,0.12); border: 1px solid var(--red); border-radius: 20px; padding: 5px 14px; font-size: 12px; font-weight: 700; color: var(--red); }
+    .live-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--red); animation: blink 1s infinite; }
+    @keyframes blink { 0%,100%{opacity:1} 50%{opacity:0.2} }
+    .refresh-btn { background: rgba(212,0,38,0.12); border: 1px solid var(--border); color: var(--text); border-radius: 8px; padding: 7px 12px; font-size: 12px; font-weight:600; cursor: pointer; transition: all .2s; font-family:'Noto Sans KR'; }
+    .refresh-btn:hover { border-color: var(--red); background: rgba(212,0,38,0.22); }
+    .refresh-btn:active { transform: scale(0.95); }
+    .refresh-btn.spin { animation: spin 0.6s linear; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    .hero { position: relative; z-index: 1; padding: 32px 24px 24px; display: grid; grid-template-columns: 2fr 1fr; gap: 18px; }
+    .hero-main { background: linear-gradient(135deg, #1a0005 0%, #0d0d0d 60%); border: 1px solid var(--border); border-radius: 20px; padding: 32px; position: relative; overflow: hidden; }
+    .hero-main::after { content: 'KT'; position: absolute; right: 28px; top: 50%; transform: translateY(-50%); font-family: 'Orbitron'; font-size: 130px; font-weight: 900; color: rgba(212,0,38,0.07); line-height: 1; }
+    .season-label { font-size: 11px; letter-spacing: 3px; color: var(--red); text-transform: uppercase; font-weight: 700; margin-bottom: 10px; }
+    .team-name { font-family: 'Orbitron'; font-size: 44px; font-weight: 900; line-height: 1; margin-bottom: 6px; background: linear-gradient(135deg, #fff 0%, #ffcccc 100%); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+    .team-sub { font-size: 14px; color: var(--muted); margin-bottom: 26px; }
+    .hero-stats { display: flex; gap: 26px; flex-wrap: wrap; }
+    .hero-stat { text-align: center; }
+    .hero-stat-val { font-family: 'Orbitron'; font-size: 30px; font-weight: 900; color: var(--red); text-shadow: 0 0 20px var(--red-glow); }
+    .hero-stat-lbl { font-size: 11px; color: var(--muted); margin-top: 3px; letter-spacing: 1px; }
+    .hero-stat-divider { width: 1px; background: var(--border); align-self: stretch; }
+
+    .rank-card { background: linear-gradient(160deg, #1a0005 0%, #0d0d0d 80%); border: 1px solid var(--border); border-radius: 20px; padding: 26px 24px; display: flex; flex-direction: column; position: relative; overflow: hidden; }
+    .card-label { font-size: 10px; letter-spacing: 3px; color: var(--muted); text-transform: uppercase; font-weight: 700; margin-bottom: 14px; }
+    .rank-number { font-family: 'Orbitron'; font-size: 64px; font-weight: 900; color: var(--red); line-height: 1; text-shadow: 0 0 40px var(--red-glow); }
+    .rank-suffix { font-size: 20px; color: var(--muted); }
+    .rank-desc { font-size: 13px; color: var(--muted); margin-top: 8px; }
+
+    .section { position: relative; z-index: 1; padding: 0 24px 28px; }
+    .section-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 14px; }
+    .section-title { font-size: 14px; font-weight: 700; letter-spacing: 2px; text-transform: uppercase; display: flex; align-items: center; gap: 10px; }
+    .section-title::before { content: ''; width: 3px; height: 16px; background: var(--red); border-radius: 2px; box-shadow: 0 0 8px var(--red-glow); }
+
+    .grid-4 { display: grid; grid-template-columns: repeat(4,1fr); gap: 14px; }
+    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+    .card { background: var(--surface2); border: 1px solid var(--border); border-radius: 14px; padding: 18px; transition: all 0.25s; }
+    .card:hover { border-color: rgba(212,0,38,0.45); background: var(--surface3); transform: translateY(-2px); box-shadow: 0 8px 32px rgba(212,0,38,0.12); }
+
+    .game-card { background: var(--surface2); border: 1px solid var(--border); border-radius: 14px; padding: 16px 18px; transition: all 0.25s; }
+    .game-card:hover { border-color: rgba(212,0,38,0.4); transform: translateY(-2px); }
+    .game-date { font-size: 10px; color: var(--muted); letter-spacing: 1px; margin-bottom: 10px; display:flex; justify-content:space-between; }
+    .game-teams { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+    .game-team { font-size: 13px; font-weight: 700; display:flex; align-items:center; gap:6px; }
+    .game-team img { width:20px; height:20px; object-fit:contain; }
+    .game-score { font-family: 'Orbitron'; font-size: 24px; font-weight: 900; letter-spacing: 1px; }
+    .score-sep { color: var(--muted); margin: 0 5px; font-size: 16px; }
+    .game-result { display: inline-block; padding: 3px 10px; border-radius: 12px; font-size: 11px; font-weight: 700; letter-spacing: 1px; }
+    .result-W { background: rgba(46,204,113,0.15); color: var(--win); border: 1px solid rgba(46,204,113,0.3); }
+    .result-L { background: rgba(231,76,60,0.15); color: var(--lose); border: 1px solid rgba(231,76,60,0.3); }
+    .result-T { background: rgba(136,136,136,0.15); color: var(--tie); border: 1px solid rgba(136,136,136,0.3); }
+    .game-venue { font-size: 10px; color: var(--muted); margin-top: 8px; }
+
+    .player-card { background: var(--surface2); border: 1px solid var(--border); border-radius: 14px; padding: 18px; transition: all 0.25s; position: relative; overflow: hidden; }
+    .player-card:hover { border-color: rgba(212,0,38,0.4); transform: translateY(-2px); }
+    .player-card::after { content: attr(data-num); position: absolute; right: 14px; top: 8px; font-family: 'Orbitron'; font-size: 42px; font-weight: 900; color: rgba(255,255,255,0.03); line-height: 1; }
+    .player-pos { font-size: 10px; letter-spacing: 2px; color: var(--red); text-transform: uppercase; font-weight: 700; margin-bottom: 6px; }
+    .player-rank-tag { display:inline-block; font-size:9px; font-weight:700; color:var(--gold); background:rgba(255,215,0,0.1); border:1px solid rgba(255,215,0,0.25); border-radius:10px; padding:1px 7px; margin-left:6px; }
+    .player-name { font-size: 18px; font-weight: 900; margin-bottom: 14px; }
+    .player-stats { display: flex; gap: 14px; flex-wrap:wrap; }
+    .p-stat { text-align: center; }
+    .p-stat-val { font-family: 'Orbitron'; font-size: 19px; font-weight: 700; }
+    .p-stat-val.highlight { color: var(--red); text-shadow: 0 0 12px var(--red-glow); }
+    .p-stat-lbl { font-size: 9px; color: var(--muted); margin-top: 2px; letter-spacing: 1px; }
+
+    .news-card { background: var(--surface2); border: 1px solid var(--border); border-radius: 14px; padding: 16px 18px; display: flex; gap: 14px; transition: all 0.25s; }
+    .news-card:hover { border-color: rgba(212,0,38,0.4); background: var(--surface3); }
+    .news-badge { flex-shrink: 0; width: 42px; height: 42px; border-radius: 10px; display: flex; align-items: center; justify-content: center; font-size: 18px; }
+    .badge-hot { background: rgba(212,0,38,0.15); } .badge-info { background: rgba(52,152,219,0.15); }
+    .badge-warn { background: rgba(243,156,18,0.15); } .badge-good { background: rgba(46,204,113,0.15); }
+    .news-content { flex: 1; min-width: 0; }
+    .news-tag { font-size: 9px; font-weight: 700; letter-spacing: 2px; text-transform: uppercase; color: var(--red); margin-bottom: 5px; }
+    .news-title { font-size: 14px; font-weight: 700; line-height: 1.4; margin-bottom: 4px; }
+    .news-desc { font-size: 12px; color: var(--muted); line-height: 1.5; }
+
+    .standings-table { width: 100%; border-collapse: collapse; }
+    .standings-table th { font-size: 10px; letter-spacing: 1px; color: var(--muted); text-transform: uppercase; padding: 9px 8px; text-align: center; border-bottom: 1px solid var(--border); }
+    .standings-table td { padding: 9px 8px; text-align: center; font-size: 13px; border-bottom: 1px solid rgba(255,255,255,0.04); }
+    .standings-table tr:hover td { background: rgba(212,0,38,0.05); }
+    .standings-table tr.highlight-row td { font-weight: 700; }
+    .standings-table tr.highlight-row td:first-child { color: var(--red); }
+    .rank-col { font-family: 'Orbitron'; font-weight: 700; color: var(--muted); }
+    .team-cell { display:flex; align-items:center; gap:8px; }
+    .team-cell img { width:20px; height:20px; object-fit:contain; }
+
+    .bar-wrap { background: rgba(255,255,255,0.06); border-radius: 4px; height: 4px; margin-top: 5px; }
+    .bar-fill { height: 4px; border-radius: 4px; background: var(--red); transition: width 1s ease; }
+
+    .streak-wrap { display: flex; gap: 6px; flex-wrap: wrap; }
+    .streak-dot { width: 30px; height: 30px; border-radius: 8px; display: flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 700; }
+    .sd-W { background: rgba(46,204,113,0.15); color: var(--win); border: 1px solid rgba(46,204,113,0.2); }
+    .sd-L { background: rgba(231,76,60,0.15); color: var(--lose); border: 1px solid rgba(231,76,60,0.2); }
+    .sd-T { background: rgba(136,136,136,0.1); color: var(--tie); border: 1px solid rgba(136,136,136,0.15); }
+
+    .tabs { display: flex; gap: 4px; margin-bottom: 14px; flex-wrap:wrap; }
+    .tab { padding: 6px 14px; border-radius: 6px; font-size: 12px; font-weight: 600; cursor: pointer; color: var(--muted); border: 1px solid transparent; transition: all 0.2s; }
+    .tab.active { background: rgba(212,0,38,0.15); border-color: var(--red); color: var(--red); }
+    .tab:hover:not(.active) { color: var(--text); border-color: var(--border); }
+
+    .next-game { background: linear-gradient(135deg, #1a0005 0%, var(--surface2) 100%); border: 1px solid var(--border); border-radius: 14px; padding: 22px 24px; display: flex; align-items: center; justify-content: space-between; gap:16px; flex-wrap:wrap; }
+    .next-game-vs { font-size: 11px; color: var(--muted); letter-spacing: 2px; margin-bottom: 6px; }
+    .next-game-teams { font-size: 22px; font-weight: 900; display:flex; align-items:center; gap:8px; }
+    .next-game-teams img { width:28px; height:28px; object-fit:contain; }
+    .next-game-info { font-size: 12px; color: var(--muted); margin-top: 8px; }
+    .countdown { text-align: center; background: rgba(212,0,38,0.08); border: 1px solid rgba(212,0,38,0.2); border-radius: 12px; padding: 14px 22px; }
+    .countdown-val { font-family: 'Orbitron'; font-size: 28px; font-weight: 900; color: var(--red); }
+    .countdown-lbl { font-size: 10px; color: var(--muted); letter-spacing: 2px; margin-top: 4px; }
+
+    ::-webkit-scrollbar { width: 5px; height:5px; }
+    ::-webkit-scrollbar-track { background: var(--black); }
+    ::-webkit-scrollbar-thumb { background: #333; border-radius: 3px; }
+    ::-webkit-scrollbar-thumb:hover { background: var(--red); }
+
+    .loading { text-align:center; padding:40px; color:var(--muted); font-size:13px; }
+    .skeleton { background: linear-gradient(90deg,#1a1a1a 25%,#222 50%,#1a1a1a 75%); background-size:200% 100%; animation: shimmer 1.4s infinite; border-radius:6px; }
+    @keyframes shimmer { to { background-position:-200% 0; } }
+    .err-banner { background: rgba(231,76,60,0.12); border:1px solid var(--lose); color:#ffb3aa; border-radius:10px; padding:12px 16px; font-size:13px; margin:0 24px 16px; }
+
+    @media (max-width: 900px) { .hero { grid-template-columns: 1fr; } .grid-4 { grid-template-columns: 1fr 1fr; } }
+    @media (max-width: 600px) { header { flex-wrap:wrap; height:auto; padding:10px 14px; } nav{order:3; width:100%;} .hero,.section{padding-left:14px;padding-right:14px;} .grid-4,.grid-2{grid-template-columns:1fr;} .team-name{font-size:34px;} }
+
+    @keyframes fadeUp { from{opacity:0;transform:translateY(16px);} to{opacity:1;transform:translateY(0);} }
+    .fade-up { animation: fadeUp 0.5s ease forwards; }
+    .update-time { font-size: 10px; color: var(--muted); letter-spacing: 1px; }
+  </style>
+</head>
+<body>
+<canvas id="bg-canvas"></canvas>
+
+<header>
+  <div class="logo">
+    <div class="logo-icon">KT</div>
+    <div>
+      <div class="logo-text">WIZ LIVE</div>
+      <div class="logo-sub">Real-Time Analytics</div>
+    </div>
+  </div>
+  <nav id="main-nav">
+    <a class="active" data-target="top">대시보드</a>
+    <a data-target="sec-games">경기</a>
+    <a data-target="sec-players">선수기록</a>
+    <a data-target="sec-standings">순위표</a>
+    <a data-target="sec-team">팀분석</a>
+  </nav>
+  <div class="header-right">
+    <div class="live-badge"><div class="live-dot"></div>LIVE <span class="update-time" id="clock"></span></div>
+    <button class="refresh-btn" id="refresh-btn" title="새로고침">⟳ 갱신</button>
+  </div>
+</header>
+
+<div id="err-slot"></div>
+
+<div class="hero" id="top">
+  <div class="hero-main fade-up">
+    <div class="season-label" id="season-label">2026 KBO 시즌</div>
+    <div class="team-name">KT WIZ</div>
+    <div class="team-sub">수원 KT 위즈 파크 · 실시간 분석</div>
+    <div class="hero-stats" id="hero-stats">
+      <div class="loading">데이터 불러오는 중...</div>
+    </div>
+  </div>
+  <div class="rank-card fade-up">
+    <div class="card-label">현재 순위</div>
+    <div class="rank-number" id="cur-rank">—<span class="rank-suffix">위</span></div>
+    <div class="rank-desc" id="rank-desc">로딩중...</div>
+    <div style="margin-top:auto; padding-top:18px;">
+      <div style="font-size:11px;color:var(--muted);margin-bottom:8px;">최근 경기 (왼→오)</div>
+      <div class="streak-wrap" id="streak-dots"></div>
+    </div>
+  </div>
+</div>
+
+<div class="section" id="sec-issues">
+  <div class="section-header"><div class="section-title">자동 생성 주요 이슈</div></div>
+  <div class="grid-2" id="issues-grid"></div>
+</div>
+
+<div class="section" id="sec-games">
+  <div class="section-header"><div class="section-title">최근 경기 결과</div><span class="update-time" id="games-note"></span></div>
+  <div class="grid-4" id="games-grid"></div>
+</div>
+
+<div class="section" id="sec-players">
+  <div class="grid-2">
+    <div>
+      <div class="section-header"><div class="section-title">타자 핵심 기록</div></div>
+      <div class="tabs" id="batter-tabs">
+        <div class="tab active" data-key="avg">타율</div>
+        <div class="tab" data-key="hr">홈런</div>
+        <div class="tab" data-key="rbi">타점</div>
+        <div class="tab" data-key="obp">출루율</div>
+        <div class="tab" data-key="ops">OPS</div>
+      </div>
+      <div style="display:flex;flex-direction:column;gap:10px;" id="batter-list"></div>
+    </div>
+    <div>
+      <div class="section-header"><div class="section-title">투수 핵심 기록</div></div>
+      <div class="tabs" id="pitcher-tabs">
+        <div class="tab active" data-key="era">평균자책</div>
+        <div class="tab" data-key="w">승리</div>
+        <div class="tab" data-key="so">탈삼진</div>
+        <div class="tab" data-key="whip">WHIP</div>
+      </div>
+      <div style="display:flex;flex-direction:column;gap:10px;" id="pitcher-list"></div>
+    </div>
+  </div>
+</div>
+
+<div class="section" id="sec-team">
+  <div class="section-header"><div class="section-title">팀 전력 분석</div></div>
+  <div class="grid-4" id="team-analysis"></div>
+</div>
+
+<div class="section" id="sec-standings">
+  <div class="grid-2">
+    <div>
+      <div class="section-header"><div class="section-title">KBO 리그 순위표</div></div>
+      <div class="card" style="padding:0;overflow:auto;">
+        <table class="standings-table">
+          <thead><tr><th>순위</th><th style="text-align:left">팀</th><th>경기</th><th>승</th><th>패</th><th>무</th><th>승률</th><th>게임차</th><th>연속</th></tr></thead>
+          <tbody id="standings-body"></tbody>
+        </table>
+      </div>
+    </div>
+    <div>
+      <div class="section-header"><div class="section-title">다음 경기</div></div>
+      <div class="next-game" id="next-game-card"><div class="loading">로딩중...</div></div>
+      <div style="margin-top:18px;">
+        <div class="section-header"><div class="section-title">향후 일정</div></div>
+        <div class="card" id="schedule-list"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="section">
+  <div class="grid-2">
+    <div class="card">
+      <div style="font-size:11px;color:var(--muted);letter-spacing:2px;margin-bottom:16px;">팀 타격 지표</div>
+      <div id="bat-bars"></div>
+    </div>
+    <div class="card">
+      <div style="font-size:11px;color:var(--muted);letter-spacing:2px;margin-bottom:16px;">팀 투구 지표</div>
+      <div id="pitch-bars"></div>
+    </div>
+  </div>
+</div>
+
+<footer style="position:relative;z-index:1;padding:28px 24px;border-top:1px solid var(--border);margin-top:16px;">
+  <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:16px;">
+    <div>
+      <div class="logo-text" style="font-size:16px;margin-bottom:4px;">KT WIZ LIVE DASHBOARD</div>
+      <div style="font-size:11px;color:var(--muted);">비공식 팬 분석 사이트 · 데이터 출처: 다음스포츠 · 네이버스포츠 · KBO 공식기록</div>
+    </div>
+    <div style="font-size:11px;color:var(--muted);text-align:right;">
+      <div>마지막 데이터 갱신: <span id="last-update">—</span></div>
+      <div style="margin-top:4px;">60초마다 자동 새로고침</div>
+    </div>
+  </div>
+</footer>
+
+<script>
+// ── 배경 파티클 ──
+const canvas=document.getElementById('bg-canvas'),ctx=canvas.getContext('2d');let particles=[];
+function rc(){canvas.width=innerWidth;canvas.height=innerHeight;}rc();addEventListener('resize',rc);
+class P{constructor(){this.r0();}r0(){this.x=Math.random()*canvas.width;this.y=Math.random()*canvas.height;this.vx=(Math.random()-.5)*.4;this.vy=(Math.random()-.5)*.4;this.r=Math.random()*1.5+.3;this.a=Math.random()*.5+.1;}u(){this.x+=this.vx;this.y+=this.vy;if(this.x<0||this.x>canvas.width||this.y<0||this.y>canvas.height)this.r0();}d(){ctx.beginPath();ctx.arc(this.x,this.y,this.r,0,7);ctx.fillStyle=`rgba(212,0,38,${this.a})`;ctx.fill();}}
+for(let i=0;i<90;i++)particles.push(new P());
+function anim(){ctx.clearRect(0,0,canvas.width,canvas.height);particles.forEach(p=>{p.u();p.d();});for(let i=0;i<particles.length;i++)for(let j=i+1;j<particles.length;j++){const dx=particles[i].x-particles[j].x,dy=particles[i].y-particles[j].y,dd=Math.sqrt(dx*dx+dy*dy);if(dd<90){ctx.beginPath();ctx.strokeStyle=`rgba(212,0,38,${.08*(1-dd/90)})`;ctx.lineWidth=.5;ctx.moveTo(particles[i].x,particles[i].y);ctx.lineTo(particles[j].x,particles[j].y);ctx.stroke();}}requestAnimationFrame(anim);}anim();
+
+// ── 시계 ──
+function clk(){const n=new Date(),p=x=>String(x).padStart(2,'0');document.getElementById('clock').textContent=`${p(n.getHours())}:${p(n.getMinutes())}:${p(n.getSeconds())}`;}
+setInterval(clk,1000);clk();
+
+// ── 유틸 ──
+const f3=v=>(v==null?'-':Number(v).toFixed(3).replace(/^0\./,'.'));
+const f2=v=>(v==null?'-':Number(v).toFixed(2));
+const DOW=['일','월','화','수','목','금','토'];
+function fmtDate(s){const d=new Date(s+'T00:00:00');return `${s.slice(5).replace('-','.')} (${DOW[d.getDay()]})`;}
+
+let STATE=null;
+let batterKey='avg', pitcherKey='era';
+
+// ── 메인 렌더 ──
+function render(d){
+  STATE=d;
+  document.getElementById('err-slot').innerHTML='';
+  document.getElementById('season-label').textContent=`${d.season} KBO 시즌`;
+  document.getElementById('last-update').textContent=d.updatedAt;
+
+  // 히어로
+  const k=d.kt;
+  if(k){
+    const pct=f3(k.wpct);
+    document.getElementById('hero-stats').innerHTML=`
+      ${hs(k.w,'승')}${hd()}${hs(k.l,'패','#E74C3C')}${hd()}${hs(k.d,'무','#888')}${hd()}${hs(pct,'승률','#FFD700')}${hd()}${hs(k.streak||'-','최근','#2ECC71')}`;
+    document.getElementById('cur-rank').innerHTML=`${k.rank}<span class="rank-suffix">위</span>`;
+    const top=d.teams[0];
+    const gbTxt=k.rank===1?'리그 선두':`선두(${top.team})와 ${k.gb} 게임차`;
+    document.getElementById('rank-desc').textContent=`${d.teams.length}개 구단 중 ${k.rank}위 · ${gbTxt}`;
+  }
+
+  // 최근 스트릭
+  document.getElementById('streak-dots').innerHTML=(d.recent||[]).map(r=>`<div class="streak-dot sd-${r}">${r==='W'?'승':r==='L'?'패':'무'}</div>`).join('')||'<span style="color:var(--muted);font-size:12px">기록 없음</span>';
+
+  renderIssues(d);
+  renderGames(d);
+  renderBatters();
+  renderPitchers();
+  renderTeam(d);
+  renderStandings(d);
+  renderNext(d);
+  renderBars(d);
+}
+function hs(v,l,c){return `<div class="hero-stat"><div class="hero-stat-val" ${c?`style="color:${c}"`:''}>${v}</div><div class="hero-stat-lbl">${l}</div></div>`;}
+function hd(){return '<div class="hero-stat-divider"></div>';}
+
+// ── 자동 이슈 생성 (실데이터 기반) ──
+function renderIssues(d){
+  const items=[]; const k=d.kt;
+  if(k) items.push({i:'🏆',c:'badge-hot',t:'팀 순위',title:`KT 위즈 현재 리그 ${k.rank}위 (${k.w}승 ${k.l}패 ${k.d}무)`,desc:`승률 ${f3(k.wpct)} · 연속 ${k.streak||'-'} · ${k.rank===1?'리그 선두 질주':'선두와 '+k.gb+' 게임차'}`});
+  const fin=(d.finished||[]); const last=fin[fin.length-1];
+  if(last) items.push({i: last.result==='W'?'🔥':last.result==='L'?'⚠️':'🤝',c: last.result==='W'?'badge-good':last.result==='L'?'badge-warn':'badge-info',t:'최근 경기',title:`${fmtDate(last.date)} ${last.opp}전 ${last.ktScore}:${last.oppScore} ${last.result==='W'?'승리':last.result==='L'?'패배':'무승부'}`,desc:`${last.isHome?'홈(수원)':'원정 ('+last.opp+' 홈)'} 경기 · 시즌 최근 흐름 반영`});
+  const h=(d.hitters||[]).slice().sort((a,b)=>b.avg-a.avg)[0];
+  if(h) items.push({i:'📈',c:'badge-good',t:'타격 리더',title:`${h.name} 시즌 타율 ${f3(h.avg)} · 팀 타선 견인`,desc:`홈런 ${h.hr} · 타점 ${h.rbi} · OPS ${f3(h.ops)} (${h.g}경기 출장)`});
+  const p=(d.pitchers||[]).slice().sort((a,b)=>a.era-b.era)[0];
+  if(p) items.push({i:'⚡',c:'badge-info',t:'마운드 리더',title:`${p.name} ERA ${f2(p.era)} · 선발 로테이션 핵심`,desc:`${p.w}승 ${p.l}패 · 탈삼진 ${p.so} · ${p.ip}이닝 · WHIP ${f2(p.whip)}`});
+  document.getElementById('issues-grid').innerHTML=items.map(n=>`
+    <div class="news-card"><div class="news-badge ${n.c}">${n.i}</div>
+    <div class="news-content"><div class="news-tag">${n.t}</div>
+    <div class="news-title">${n.title}</div><div class="news-desc">${n.desc}</div></div></div>`).join('');
+}
+
+// ── 경기 ──
+function renderGames(d){
+  const g=(d.finished||[]).slice(-8).reverse();
+  document.getElementById('games-note').textContent=`최근 ${g.length}경기`;
+  document.getElementById('games-grid').innerHTML=g.map(x=>`
+    <div class="game-card">
+      <div class="game-date"><span>${fmtDate(x.date)}</span><span>${x.isHome?'HOME':'AWAY'}</span></div>
+      <div class="game-teams">
+        <div class="game-team" style="color:var(--red)">KT</div>
+        <div><span class="game-score" style="color:${x.result==='W'?'var(--red)':'var(--muted)'}">${x.ktScore}</span><span class="score-sep">:</span><span class="game-score" style="color:${x.result==='L'?'#fff':'var(--muted)'}">${x.oppScore}</span></div>
+        <div class="game-team" style="color:var(--muted)">${x.oppLogo?`<img src="${x.oppLogo}">`:''}${x.opp}</div>
+      </div>
+      <span class="game-result result-${x.result}">${x.result==='W'?'승':x.result==='L'?'패':'무'}</span>
+      <div class="game-venue">📍 ${x.isHome?'수원 KT 위즈 파크':x.opp+' 홈구장'}</div>
+    </div>`).join('')||'<div class="loading">최근 경기 기록이 없습니다</div>';
+}
+
+// ── 타자 ──
+const BAT_FIELDS={avg:{lbl:'타율',fmt:f3,desc:false},hr:{lbl:'홈런',fmt:v=>v,desc:true},rbi:{lbl:'타점',fmt:v=>v,desc:true},obp:{lbl:'출루율',fmt:f3,desc:true},ops:{lbl:'OPS',fmt:f3,desc:true}};
+function renderBatters(){
+  if(!STATE)return;
+  const arr=(STATE.hitters||[]).slice().sort((a,b)=>b[batterKey]-a[batterKey]);
+  document.getElementById('batter-list').innerHTML=arr.map(b=>{
+    const cells=[['avg','타율',f3(b.avg)],['hr','홈런',b.hr],['rbi','타점',b.rbi],['obp','출루율',f3(b.obp)],['ops','OPS',f3(b.ops)]];
+    return `<div class="player-card" data-num="${b.num}">
+      <div class="player-pos">${b.pos||'타자'} · ${b.g}경기</div>
+      <div class="player-name">${b.name}</div>
+      <div class="player-stats">${cells.map(c=>`<div class="p-stat"><div class="p-stat-val ${c[0]===batterKey?'highlight':''}">${c[2]}</div><div class="p-stat-lbl">${c[1]}</div></div>`).join('')}</div>
+    </div>`;}).join('')||'<div class="loading">규정타석 타자 데이터 없음</div>';
+}
+
+// ── 투수 ──
+function renderPitchers(){
+  if(!STATE)return;
+  const desc = pitcherKey!=='era' && pitcherKey!=='whip'; // 승/탈삼진은 내림차순
+  const arr=(STATE.pitchers||[]).slice().sort((a,b)=>desc?b[pitcherKey]-a[pitcherKey]:a[pitcherKey]-b[pitcherKey]);
+  document.getElementById('pitcher-list').innerHTML=arr.map(p=>{
+    const cells=[['era','ERA',f2(p.era)],['w','승',p.w],['so','탈삼진',p.so],['whip','WHIP',f2(p.whip)]];
+    return `<div class="player-card" data-num="${p.sv>0?'SV':''}">
+      <div class="player-pos">투수 · ${p.ip}이닝</div>
+      <div class="player-name">${p.name}</div>
+      <div class="player-stats">${cells.map(c=>`<div class="p-stat"><div class="p-stat-val ${c[0]===pitcherKey?'highlight':''}">${c[2]}</div><div class="p-stat-lbl">${c[1]}</div></div>`).join('')}
+        <div class="p-stat"><div class="p-stat-val">${p.l}</div><div class="p-stat-lbl">패</div></div></div>
+    </div>`;}).join('')||'<div class="loading">규정이닝 투수 데이터 없음</div>';
+}
+
+// ── 팀 분석 ──
+function renderTeam(d){
+  const s=d.teamStat; if(!s){document.getElementById('team-analysis').innerHTML='';return;}
+  const rk=t=>{const arr=d.teams;return null;};
+  const cards=[
+    {i:'⚾',l:'팀 타율',v:f3(s.avg)},
+    {i:'💥',l:'팀 홈런',v:s.hr},
+    {i:'🏃',l:'팀 득점',v:s.runs},
+    {i:'🎯',l:'팀 평균자책',v:f2(s.era)},
+    {i:'🔥',l:'팀 탈삼진',v:s.so},
+    {i:'🧤',l:'팀 실책',v:s.err},
+    {i:'🚪',l:'세이브',v:s.sv},
+    {i:'🤝',l:'홀드',v:s.hld},
+  ];
+  document.getElementById('team-analysis').innerHTML=cards.map(c=>`
+    <div class="card"><div style="font-size:22px;margin-bottom:8px">${c.i}</div>
+    <div style="font-size:11px;color:var(--muted);letter-spacing:1px;margin-bottom:6px">${c.l}</div>
+    <div style="font-family:'Orbitron';font-size:26px;font-weight:900;color:var(--red)">${c.v}</div></div>`).join('');
+}
+
+// ── 순위표 ──
+function renderStandings(d){
+  document.getElementById('standings-body').innerHTML=d.teams.map(t=>{
+    const kt=t.code==='KT';
+    return `<tr class="${kt?'highlight-row':''}">
+      <td class="rank-col" style="${kt?'color:var(--red)':''}">${t.rank}</td>
+      <td style="text-align:left"><div class="team-cell">${t.logo?`<img src="${t.logo}">`:''}<span style="font-weight:${kt?'900':'400'}">${t.team}</span></div></td>
+      <td>${t.g}</td><td style="color:var(--win)">${t.w}</td><td style="color:var(--lose)">${t.l}</td>
+      <td style="color:var(--muted)">${t.d}</td><td style="color:${kt?'var(--gold)':'inherit'}">${f3(t.wpct)}</td>
+      <td style="color:var(--muted)">${t.gb}</td><td style="font-size:11px;color:var(--muted)">${t.streak||'-'}</td></tr>`;}).join('');
+}
+
+// ── 다음 경기 + 일정 ──
+let nextDT=null;
+function renderNext(d){
+  const up=(d.upcoming||[]);
+  const ng=document.getElementById('next-game-card');
+  if(!up.length){ng.innerHTML='<div class="loading">예정된 경기가 없습니다</div>';nextDT=null;}
+  else{
+    const g=up[0];nextDT=new Date(g.datetime);
+    const dt=new Date(g.datetime);const tstr=`${dt.getHours()}:${String(dt.getMinutes()).padStart(2,'0')}`;
+    ng.innerHTML=`<div>
+      <div class="next-game-vs">NEXT GAME</div>
+      <div class="next-game-teams"><span style="color:var(--red)">KT</span><span style="color:var(--muted);font-size:15px">vs</span>${g.oppLogo?`<img src="${g.oppLogo}">`:''}${g.opp}</div>
+      <div class="next-game-info">📅 ${fmtDate(g.date)} ${tstr} · ${g.isHome?'수원 KT 위즈 파크 (홈)':g.opp+' 홈구장 (원정)'}</div>
+    </div><div class="countdown"><div class="countdown-val" id="cd-val">—</div><div class="countdown-lbl">경기까지</div></div>`;
+  }
+  document.getElementById('schedule-list').innerHTML=up.map(g=>{
+    const dt=new Date(g.datetime);const tstr=`${dt.getHours()}:${String(dt.getMinutes()).padStart(2,'0')}`;
+    return `<div style="display:flex;align-items:center;gap:12px;padding:10px 0;border-bottom:1px solid rgba(255,255,255,.04)">
+      <div style="width:70px;font-size:11px;color:var(--muted)">${fmtDate(g.date)}</div>
+      <div style="flex:1;font-size:13px;font-weight:700">vs ${g.opp}</div>
+      <div style="font-size:11px;color:var(--muted)">${g.isHome?'홈':'원정'} · ${tstr}</div></div>`;}).join('')||'<div class="loading">일정 없음</div>';
+}
+function updateCD(){
+  if(!nextDT)return;const el=document.getElementById('cd-val');if(!el)return;
+  const diff=nextDT-new Date();
+  if(diff<=0){el.textContent='LIVE';return;}
+  const dd=Math.floor(diff/86400000),h=Math.floor(diff%86400000/3600000),m=Math.floor(diff%3600000/60000);
+  el.textContent=dd>0?`${dd}일 ${h}시간`:`${h}h ${m}m`;
+}
+setInterval(updateCD,30000);
+
+// ── 팀 지표 바 ──
+function renderBars(d){
+  const s=d.teamStat;if(!s)return;
+  const norm=(v,min,max)=>Math.max(5,Math.min(100,(v-min)/(max-min)*100));
+  const bat=[['팀 타율',f3(s.avg),norm(s.avg,.24,.30)],['출루율',f3(s.obp),norm(s.obp,.30,.40)],['장타율',f3(s.slg),norm(s.slg,.34,.46)],['OPS',f3(s.ops),norm(s.ops,.66,.84)],['홈런',s.hr,norm(s.hr,20,70)]];
+  const pit=[['팀 ERA',f2(s.era),norm(6-s.era,1,3)],['WHIP',f2(s.whip),norm(2-s.whip,.5,.9)],['탈삼진',s.so,norm(s.so,250,450)],['세이브',s.sv,norm(s.sv,5,20)],['홀드',s.hld,norm(s.hld,10,40)]];
+  const mk=(id,arr)=>{document.getElementById(id).innerHTML=arr.map(it=>`
+    <div style="margin-bottom:13px"><div style="display:flex;justify-content:space-between;font-size:12px;margin-bottom:5px"><span style="color:var(--muted)">${it[0]}</span><span style="font-weight:700">${it[1]}</span></div>
+    <div class="bar-wrap"><div class="bar-fill" style="width:0%" data-w="${it[2]}"></div></div></div>`).join('');};
+  mk('bat-bars',bat);mk('pitch-bars',pit);
+  setTimeout(()=>document.querySelectorAll('.bar-fill').forEach(b=>b.style.width=b.dataset.w+'%'),200);
+}
+
+// ── 탭 동작 ──
+document.getElementById('batter-tabs').addEventListener('click',e=>{const t=e.target.closest('.tab');if(!t)return;document.querySelectorAll('#batter-tabs .tab').forEach(x=>x.classList.remove('active'));t.classList.add('active');batterKey=t.dataset.key;renderBatters();});
+document.getElementById('pitcher-tabs').addEventListener('click',e=>{const t=e.target.closest('.tab');if(!t)return;document.querySelectorAll('#pitcher-tabs .tab').forEach(x=>x.classList.remove('active'));t.classList.add('active');pitcherKey=t.dataset.key;renderPitchers();});
+
+// ── 네비 스크롤 ──
+document.getElementById('main-nav').addEventListener('click',e=>{const a=e.target.closest('a');if(!a)return;e.preventDefault();document.querySelectorAll('#main-nav a').forEach(x=>x.classList.remove('active'));a.classList.add('active');const el=document.getElementById(a.dataset.target);if(el)el.scrollIntoView({behavior:'smooth',block:'start'});});
+
+// ── 데이터 로드 ──
+async function load(force){
+  try{
+    const r=await fetch('/api/all'+(force?'?force=1':''));
+    const d=await r.json();
+    if(d.error){showErr(d.error);return;}
+    render(d);
+  }catch(e){showErr(e.message);}
+}
+function showErr(msg){document.getElementById('err-slot').innerHTML=`<div class="err-banner">⚠️ 데이터를 불러오지 못했습니다: ${msg} — 서버(server.py)가 실행 중인지 확인하세요.</div>`;}
+
+document.getElementById('refresh-btn').addEventListener('click',function(){this.classList.add('spin');setTimeout(()=>this.classList.remove('spin'),600);load(true);});
+
+load();
+setInterval(()=>load(false),60000); // 60초 자동 갱신
+setInterval(updateCD,1000);
+
+console.log('%c KT WIZ LIVE DASHBOARD','color:#D40026;font-size:18px;font-weight:bold');
+</script>
+</body>
+</html>
